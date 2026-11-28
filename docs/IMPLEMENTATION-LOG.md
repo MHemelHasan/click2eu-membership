@@ -253,3 +253,22 @@ Source checkpoint: `ee7185953f4baf3374f7c62129f75d8d8bc174e9`.
 - PHP 8.2 and 8.4 lint: PASS. Automated suites: PASS, 230/230 assertions.
 - Licensed Cariera browser/runtime and SMTP/inbox checks: NOT TESTED locally;
   owner validation is required on the isolated licensed test site.
+## 2026-11-29 (Asia/Dhaka) - Join Us Selection Wizard
+
+- Verified clean synchronized `staging` at `ac08e9c`; `master` was untouched.
+- Added the requested pre-code architecture note.
+- Replaced the single-category Join interaction with an accessible three-step
+  work-country, category, and Candidate-country wizard.
+- Added the exact centralized 24-country work allowlist; Australia is absent.
+- Added one-to-three real taxonomy category validation and WooCommerce-supported
+  residence validation.
+- Added Classic/Block/HPOS-safe order and line-item snapshots and billing-country
+  prefill without changing global WooCommerce configuration.
+- Migrated the membership schema from `3.0.0` to `3.1.0` with JSON-text category
+  arrays while preserving scalar category columns and legacy fallback.
+- Updated job, taxonomy, resume mapping, renewal, upgrade, activation, dashboard,
+  status, notification, and admin paths to use the complete validated set.
+- Added `scratch/test-join-wizard.php`: PASS 34/34. Existing suites remain PASS
+  230/230; total PASS 264/264. PHP 8.2/8.4 lint and diff checks pass.
+- Local DB migration and real browser/Checkout/payment acceptance: NOT TESTED;
+  LocalWP MySQL was offline and owner staging acceptance remains required.

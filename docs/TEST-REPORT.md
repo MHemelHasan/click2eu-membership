@@ -571,3 +571,40 @@ owner-run and must not be inferred from static tests.
 Final automated result: 230/230 assertions PASS (Stage 1: 102, Stage 2: 90,
 Stage 3/final authorization: 38). PHP 8.2 and PHP 8.4 lint both report zero
 failures.
+## v0.9.2 Join Us Selection Wizard - 2026-11-29
+
+### Automated results
+
+| Suite | Result |
+|---|---|
+| Join wizard validation/integration | PASS 34/34 |
+| Stage 1 static and mock | PASS 102/102 |
+| Stage 2 Employer verification | PASS 90/90 |
+| Stage 3/final authorization | PASS 38/38 |
+| Total | PASS 264/264 |
+| PHP 8.2 lint | PASS, zero failures |
+| PHP 8.4 lint | PASS, zero failures |
+
+The wizard suite exercises the fixed product map, invalid products, the exact
+work-country allowlist, Australia rejection, multiple/empty/invalid/duplicate
+countries, one/three/four/duplicate/invalid categories, WooCommerce Candidate
+countries, legacy and multi-category ledger decoding, deterministic category-set
+comparison, Classic/Block hooks, order metadata, schema fields, authorization,
+upgrade preservation, admin output, server-derived price, and duplicate-click
+prevention.
+
+### Regression result
+
+Existing Candidate registration-role, Employer purchase denial, pending/order
+guards, one-item rule, renewal/upgrade validation, activation, expiration,
+notifications, and HPOS CRUD source paths remain intact. Multi-category changes
+retain legacy scalar keys and legacy-row fallback.
+
+### Not tested / live gate
+
+LocalWP MySQL on port 10005 was offline, so schema `3.1.0` was not executed
+against the local database. Real desktop/mobile UI, browser Back/focus behavior,
+Classic Checkout, Checkout Block, billing-country tax/payment presentation, new
+Candidate registration, existing Candidate login, BACS verification, activation,
+renewal, upgrade, expiration, reversal, and admin readback require isolated test-
+site acceptance. No production or vendor system was modified.

@@ -25,6 +25,8 @@ final class Click2EU_Memberships {
 			package_key varchar(32) NOT NULL,
 			category_term_id bigint(20) unsigned NOT NULL,
 			category_label varchar(200) NOT NULL,
+			category_term_ids longtext NOT NULL,
+			category_labels longtext NOT NULL,
 			status varchar(20) NOT NULL DEFAULT 'pending',
 			duration_days smallint(5) unsigned NOT NULL DEFAULT 0,
 			renewal_of_membership_id bigint(20) unsigned NULL,
@@ -45,7 +47,7 @@ final class Click2EU_Memberships {
 		) {$charset};";
 
 		dbDelta( $sql );
-		$required = array( 'duration_days', 'renewal_of_membership_id', 'renewal_type', 'starts_at', 'expires_at', 'expired_at' );
+		$required = array( 'duration_days', 'renewal_of_membership_id', 'renewal_type', 'starts_at', 'expires_at', 'expired_at', 'category_term_ids', 'category_labels' );
 		$columns  = $wpdb->get_col( 'SHOW COLUMNS FROM ' . self::table_name(), 0 );
 		if ( ! array_diff( $required, $columns ) ) {
 			update_option( Click2EU_Config::DB_VERSION_OPTION, Click2EU_Config::DB_VERSION );
@@ -157,7 +159,7 @@ final class Click2EU_Memberships {
 		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table_name() . " WHERE candidate_user_id = %d AND renewal_of_membership_id IS NOT NULL AND status IN ($placeholders) ORDER BY membership_id DESC LIMIT 1", $params ) );
 	}
 
-	public static function create_pending( WC_Order $order, WC_Order_Item_Product $item, $package, $category_id, $category_label, $duration_days = 0, $renewal_of_membership_id = 0, $renewal_type = '' ) {
+	public static function create_pending( WC_Order $order, WC_Order_Item_Product $item, $package, $category_id, $category_label, $duration_days = 0, $renewal_of_membership_id = 0, $renewal_type = '', $category_ids = array(), $category_labels = array() ) {
 		global $wpdb;
 		$existing = self::get_for_order_item( $item->get_id() );
 		if ( $existing ) {
@@ -168,6 +170,19 @@ final class Click2EU_Memberships {
 		$duration_days = absint( $duration_days ) ?: Click2EU_Config::duration_for_package( $package );
 		$renewal_of_membership_id = absint( $renewal_of_membership_id );
 		$renewal_type = $renewal_of_membership_id ? sanitize_key( $renewal_type ?: 'early' ) : '';
+		$category_ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $category_ids ) ) ) );
+		if ( ! $category_ids ) {
+			$category_ids = array( absint( $category_id ) );
+		}
+		$category_ids    = array_slice( $category_ids, 0, Click2EU_Join_Selections::MAX_CATEGORIES );
+		if ( absint( $category_id ) !== absint( $category_ids[0] ) ) { return 0; }
+		$category_labels = array();
+		foreach ( $category_ids as $stored_category_id ) {
+			$term = get_term( $stored_category_id, Click2EU_Category_Access::JOB_TAXONOMY );
+			if ( ! $term || is_wp_error( $term ) ) { return 0; }
+			$category_labels[] = sanitize_text_field( $term->name );
+		}
+		$category_label = $category_labels[0];
 		$ok  = $wpdb->insert(
 			self::table_name(),
 			array(
@@ -178,6 +193,8 @@ final class Click2EU_Memberships {
 				'package_key'        => sanitize_key( $package ),
 				'category_term_id'   => absint( $category_id ),
 				'category_label'     => sanitize_text_field( $category_label ),
+				'category_term_ids'  => wp_json_encode( $category_ids ),
+				'category_labels'    => wp_json_encode( $category_labels ),
 				'status'             => 'pending',
 				'duration_days'      => $duration_days,
 				'renewal_of_membership_id' => $renewal_of_membership_id ?: null,
@@ -185,7 +202,7 @@ final class Click2EU_Memberships {
 				'created_at'         => $now,
 				'updated_at'         => $now,
 			),
-			array( '%d', '%d', '%d', '%d', '%s', '%d', '%s', '%s', '%d', '%d', '%s', '%s', '%s' )
+			array( '%d', '%d', '%d', '%d', '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s' )
 		);
 
 		if ( false === $ok ) {
@@ -229,6 +246,10 @@ final class Click2EU_Memberships {
 
 			$order = $approved_order instanceof WC_Order ? $approved_order : wc_get_order( absint( $membership->order_id ) );
 			$item  = $order ? $order->get_item( absint( $membership->order_item_id ) ) : false;
+			$membership_category_ids = Click2EU_Join_Selections::membership_category_ids( $membership );
+			$item_category_ids = $item ? (array) $item->get_meta( '_click2eu_job_category_ids', true ) : array();
+			if ( ! $item_category_ids && $item ) { $item_category_ids = array( absint( $item->get_meta( '_click2eu_category_id', true ) ) ); }
+			$categories_exist = $membership_category_ids && ! array_filter( $membership_category_ids, static function ( $category_id ) { return ! term_exists( $category_id, 'job_listing_category' ); } );
 			if (
 				! $order || 'completed' !== $order->get_status() ||
 				(int) $order->get_id() !== (int) $membership->order_id ||
@@ -236,8 +257,8 @@ final class Click2EU_Memberships {
 				! $item instanceof WC_Order_Item_Product ||
 				(int) $item->get_product_id() !== (int) $membership->product_id ||
 				! Click2EU_Config::is_membership_product( $membership->product_id ) ||
-				! term_exists( absint( $membership->category_term_id ), 'job_listing_category' ) ||
-				absint( $item->get_meta( '_click2eu_category_id', true ) ) !== absint( $membership->category_term_id )
+				! $categories_exist ||
+				! Click2EU_Join_Selections::category_sets_equal( $membership_category_ids, $item_category_ids )
 			) {
 				return false;
 			}
@@ -296,7 +317,7 @@ final class Click2EU_Memberships {
 					! $parent || ! in_array( $parent->status, array( 'active', 'expired' ), true ) || empty( $parent->expires_at ) ||
 					(int) $parent->candidate_user_id !== (int) $membership->candidate_user_id ||
 					$parent->package_key !== $membership->package_key ||
-					(int) $parent->category_term_id !== (int) $membership->category_term_id ||
+					! Click2EU_Join_Selections::category_sets_equal( Click2EU_Join_Selections::membership_category_ids( $parent ), $membership_category_ids ) ||
 					$other_scheduled || $other_active
 				) {
 					$conflicting_membership_id = $parent ? absint( $parent->membership_id ) : 0;

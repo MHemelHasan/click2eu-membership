@@ -73,7 +73,7 @@ final class Click2EU_Notification_Templates {
 		$rows       = '';
 		if ( $membership ) {
 			$rows .= self::row( __( 'Package', 'click2eu-membership' ), ucfirst( sanitize_text_field( $membership->package_key ) ) );
-			$rows .= self::row( __( 'Job category', 'click2eu-membership' ), sanitize_text_field( $membership->category_label ) );
+			$rows .= self::row( __( 'Job categories', 'click2eu-membership' ), implode( ', ', Click2EU_Join_Selections::membership_category_labels( $membership ) ) );
 			if ( ! empty( $membership->starts_at ) ) { $rows .= self::row( __( 'Starts', 'click2eu-membership' ), self::date( $membership->starts_at ) ); }
 			if ( ! empty( $membership->expires_at ) ) { $rows .= self::row( __( 'Expires', 'click2eu-membership' ), self::date( $membership->expires_at ) ); }
 		}
@@ -95,7 +95,7 @@ final class Click2EU_Notification_Templates {
 			$membership = $context['membership'];
 			$lines[] = '';
 			$lines[] = __( 'Package:', 'click2eu-membership' ) . ' ' . ucfirst( sanitize_text_field( $membership->package_key ) );
-			$lines[] = __( 'Job category:', 'click2eu-membership' ) . ' ' . sanitize_text_field( $membership->category_label );
+			$lines[] = __( 'Job categories:', 'click2eu-membership' ) . ' ' . implode( ', ', Click2EU_Join_Selections::membership_category_labels( $membership ) );
 			if ( ! empty( $membership->expires_at ) ) { $lines[] = __( 'Expires:', 'click2eu-membership' ) . ' ' . self::date( $membership->expires_at ); }
 		}
 		$lines[] = '';

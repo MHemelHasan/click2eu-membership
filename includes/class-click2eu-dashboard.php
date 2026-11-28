@@ -311,7 +311,7 @@ final class Click2EU_Dashboard {
 		$html .= '<h4>' . esc_html( $this->package_name( $membership ) ) . '</h4></div>';
 		$html .= $this->status_badge( $status, $conflict ) . '</div>';
 		$html .= '<dl class="c2eu-dashboard__details">';
-		$html .= $this->detail_row( __( 'Job Category', 'click2eu-membership' ), $membership->category_label );
+		$html .= $this->detail_row( __( 'Job Categories', 'click2eu-membership' ), implode( ', ', Click2EU_Join_Selections::membership_category_labels( $membership ) ) );
 		$html .= $this->detail_row( __( 'Order', 'click2eu-membership' ), $order ? '#' . $order->get_order_number() : __( 'Order unavailable', 'click2eu-membership' ) );
 		$html .= $this->detail_row( __( 'Payment / Order Status', 'click2eu-membership' ), $order ? wc_get_order_status_name( $order->get_status() ) : __( 'Unavailable', 'click2eu-membership' ) );
 		$html .= $this->detail_row( __( 'Activation Date', 'click2eu-membership' ), $this->activation_date( $membership ) );
@@ -353,7 +353,7 @@ final class Click2EU_Dashboard {
 		$message = $needs_review ? __( 'This upgrade requires administrator review. No upgrade access has been granted.', 'click2eu-membership' ) : ( $is_upgrade ? __( 'Upgrade payment is awaiting administrator verification. Your current membership remains active.', 'click2eu-membership' ) : ( 'scheduled' === $renewal->status ? __( 'Payment approved. Your renewal is scheduled.', 'click2eu-membership' ) : __( 'Renewal payment is awaiting verification.', 'click2eu-membership' ) ) );
 		$html .= '<div class="c2eu-dashboard__card-heading"><div><p class="c2eu-dashboard__message">' . esc_html( $message ) . '</p>';
 		$html .= '<h4>' . esc_html( $this->package_name( $renewal ) ) . '</h4></div>' . $this->status_badge( $renewal->status ) . '</div><dl class="c2eu-dashboard__details">';
-		$html .= $this->detail_row( __( 'Job Category', 'click2eu-membership' ), $renewal->category_label );
+		$html .= $this->detail_row( __( 'Job Categories', 'click2eu-membership' ), implode( ', ', Click2EU_Join_Selections::membership_category_labels( $renewal ) ) );
 		$html .= $this->detail_row( __( 'Renewal Start Date', 'click2eu-membership' ), $this->start_date( $renewal ) );
 		$html .= $this->detail_row( __( 'Expiration Date', 'click2eu-membership' ), $this->expiration_date( $renewal ) );
 		$html .= $this->detail_row( __( 'Order', 'click2eu-membership' ), $order ? '#' . $order->get_order_number() : __( 'Order unavailable', 'click2eu-membership' ) );
@@ -395,7 +395,7 @@ final class Click2EU_Dashboard {
 			$order = $this->owned_order( $membership, $user_id );
 			$conflict = $order && 'pending' === sanitize_key( $membership->status ) && Click2EU_Orders::has_activation_conflict( $order );
 			$html .= '<tr><td data-label="' . esc_attr__( 'Package', 'click2eu-membership' ) . '">' . esc_html( $this->package_name( $membership ) ) . '</td>';
-			$html .= '<td data-label="' . esc_attr__( 'Job Category', 'click2eu-membership' ) . '">' . esc_html( $membership->category_label ) . '</td>';
+			$html .= '<td data-label="' . esc_attr__( 'Job Categories', 'click2eu-membership' ) . '">' . esc_html( implode( ', ', Click2EU_Join_Selections::membership_category_labels( $membership ) ) ) . '</td>';
 			$html .= '<td data-label="' . esc_attr__( 'Order', 'click2eu-membership' ) . '">' . esc_html( $order ? '#' . $order->get_order_number() : __( 'Unavailable', 'click2eu-membership' ) ) . '</td>';
 			$html .= '<td data-label="' . esc_attr__( 'Status', 'click2eu-membership' ) . '">' . $this->status_badge( sanitize_key( $membership->status ), $conflict ) . '</td>';
 			$html .= '<td data-label="' . esc_attr__( 'Activated', 'click2eu-membership' ) . '">' . esc_html( $this->activation_date( $membership ) ) . '</td>';

@@ -31,7 +31,7 @@ final class Click2EU_Status {
 		$html   .= '<h3>' . esc_html__( 'Candidate Membership', 'click2eu-membership' ) . '</h3><dl>';
 		$html   .= '<dt>' . esc_html__( 'Status', 'click2eu-membership' ) . '</dt><dd>' . esc_html( $status ) . '</dd>';
 		$html   .= '<dt>' . esc_html__( 'Package', 'click2eu-membership' ) . '</dt><dd>' . esc_html( $product ? $product->get_name() : ucfirst( $membership->package_key ) ) . '</dd>';
-		$html   .= '<dt>' . esc_html__( 'Job Category', 'click2eu-membership' ) . '</dt><dd>' . esc_html( $membership->category_label ) . '</dd>';
+		$html   .= '<dt>' . esc_html__( 'Job Categories', 'click2eu-membership' ) . '</dt><dd>' . esc_html( implode( ', ', Click2EU_Join_Selections::membership_category_labels( $membership ) ) ) . '</dd>';
 		$html   .= '<dt>' . esc_html__( 'Order', 'click2eu-membership' ) . '</dt><dd>#' . esc_html( $order->get_order_number() ) . '</dd></dl>';
 		if ( 'active' === $membership->status ) {
 			if ( empty( $membership->expires_at ) ) {

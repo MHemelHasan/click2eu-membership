@@ -91,7 +91,9 @@ final class Click2EU_Upgrades {
 		return array(
 			'paid_basis' => wc_format_decimal( max( 0, min( (float) $item->get_total(), (float) $order->get_total() ) - $item_refund ), wc_get_price_decimals() ),
 			'target_price' => wc_format_decimal( $product->get_price(), wc_get_price_decimals() ), 'currency' => $order->get_currency(),
-			'target_category_id' => absint( $source->category_term_id ), 'target_product_id' => $product_id,
+			'target_category_id' => absint( $source->category_term_id ),
+			'target_category_ids' => Click2EU_Join_Selections::membership_category_ids( $source ),
+			'target_product_id' => $product_id,
 		);
 	}
 
@@ -113,6 +115,9 @@ final class Click2EU_Upgrades {
 			if ( (string) ( $fresh[ $key ] ?? '' ) !== (string) ( $quote[ $key ] ?? '' ) ) {
 				return new WP_Error( 'quote_changed', __( 'Upgrade pricing or payment details changed. Please request a new quote.', 'click2eu-membership' ) );
 			}
+		}
+		if ( ! Click2EU_Join_Selections::category_sets_equal( $fresh['target_category_ids'] ?? array(), $quote['target_category_ids'] ?? array( $quote['target_category_id'] ?? 0 ) ) ) {
+			return new WP_Error( 'quote_changed', __( 'Upgrade category entitlement changed. Please request a new quote.', 'click2eu-membership' ) );
 		}
 		return true;
 	}
@@ -163,6 +168,7 @@ final class Click2EU_Upgrades {
 			'source_membership_id' => absint( $source->membership_id ), 'source_order_id' => absint( $source->order_id ),
 			'target_package' => sanitize_key( $target ), 'target_product_id' => $product_id,
 			'target_category_id' => absint( $source->category_term_id ), 'target_category_label' => sanitize_text_field( $source->category_label ),
+			'target_category_ids' => Click2EU_Join_Selections::membership_category_ids( $source ), 'target_category_labels' => Click2EU_Join_Selections::membership_category_labels( $source ),
 			'target_duration_days' => $duration, 'quoted_at' => Click2EU_Time::mysql( $timestamp ), 'quote_expires_at' => Click2EU_Time::mysql( $timestamp + self::quote_ttl() ),
 			'paid_basis' => wc_format_decimal( $paid_basis, wc_get_price_decimals() ), 'credit_amount' => wc_format_decimal( $credit, wc_get_price_decimals() ),
 			'target_price' => wc_format_decimal( $target_price, wc_get_price_decimals() ), 'final_charge' => wc_format_decimal( $charge, wc_get_price_decimals() ),
@@ -191,8 +197,13 @@ final class Click2EU_Upgrades {
 		}
 		if ( ! WC()->cart && function_exists( 'wc_load_cart' ) ) { wc_load_cart(); }
 		WC()->cart->empty_cart();
+		$source_order = wc_get_order( absint( $source->order_id ) );
+		$snapshot = Click2EU_Join_Selections::order_snapshot( $source_order );
 		$key = WC()->cart->add_to_cart( $quote['target_product_id'], 1, 0, array(), array(
 			'click2eu_package' => $target, 'click2eu_category_id' => $quote['target_category_id'], 'click2eu_category_name' => $quote['target_category_label'],
+			'click2eu_category_ids' => $quote['target_category_ids'], 'click2eu_category_names' => $quote['target_category_labels'],
+			'click2eu_work_country_codes' => $snapshot['work_country_codes'] ?? array(), 'click2eu_work_country_labels' => $snapshot['work_country_labels'] ?? array(),
+			'click2eu_candidate_country' => $snapshot['candidate_country'] ?? '', 'click2eu_candidate_country_label' => $snapshot['candidate_country_label'] ?? '',
 			'click2eu_renewal_of_membership_id' => $source_id, 'click2eu_renewal_type' => 'upgrade', 'click2eu_upgrade_quote' => $quote,
 		) );
 		if ( ! $key ) { wc_add_notice( __( 'Could not start upgrade checkout.', 'click2eu-membership' ), 'error' ); wp_safe_redirect( wc_get_account_endpoint_url( Click2EU_Dashboard::ENDPOINT ) ); exit; }
@@ -430,7 +441,7 @@ final class Click2EU_Upgrades {
 			$item = $membership ? $order->get_item( $membership->order_item_id ) : false;
 			$zero_approved = (float) $order->get_total() > 0 || (bool) $order->get_meta( self::ZERO_APPROVED_META, true );
 			$valid = $membership && $source && 'pending' === $membership->status && 'active' === $source->status && ! empty( $source->expires_at ) && Click2EU_Time::now() < Click2EU_Time::timestamp( $source->expires_at )
-				&& (int) $source->candidate_user_id === (int) $membership->candidate_user_id && (int) $source->category_term_id === (int) $membership->category_term_id
+				&& (int) $source->candidate_user_id === (int) $membership->candidate_user_id && Click2EU_Join_Selections::category_sets_equal( Click2EU_Join_Selections::membership_category_ids( $source ), Click2EU_Join_Selections::membership_category_ids( $membership ) )
 				&& in_array( $membership->package_key, self::allowed_targets( $source->package_key ), true ) && (int) $order->get_user_id() === (int) $membership->candidate_user_id
 				&& $item instanceof WC_Order_Item_Product && (int) $item->get_product_id() === (int) $membership->product_id && $order->get_currency() === $order->get_meta( '_click2eu_upgrade_currency', true )
 				&& self::CALCULATION_VERSION === $order->get_meta( '_click2eu_upgrade_calculation_version', true ) && ! wc_tax_enabled() && self::source_basis_is_unchanged( $source, $order ) && self::approval_snapshot_is_valid( $membership, $source, $order ) && ( ! $consumed || $consumed === (int) $order->get_id() )

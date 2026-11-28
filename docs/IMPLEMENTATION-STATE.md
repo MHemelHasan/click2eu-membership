@@ -1,78 +1,86 @@
-# Employer Verification and Resume Experience - Implementation State
+# Click2EU Membership - Implementation State
 
-## Baseline
+## Repository
 
-- Repository: `MHemelHasan/click2eu-membership`
-- Branch: `staging`
-- Plugin version: `0.9.2`
-- Verified baseline: `c74c3727464616021f7e41a7e874c36dafa03680`
-- Previous checkpoint: `aff8762`
-- Stage 2 repair and Stage 3 source checkpoint: `ee7185953f4baf3374f7c62129f75d8d8bc174e9`
-- Themes and vendor plugins were inspected only; none were changed.
+- Branch: `staging` only; `master` was not modified or merged.
+- Baseline for the Join Us wizard: `ac08e9cb8822bc0e669262eb98dfe186b24744ab`.
+- Plugin version: `0.9.2`.
+- Membership schema target: `3.1.0`.
+- Source of truth: `docs/JOIN-US-SELECTION-WIZARD-PLAN.md`.
+- Architecture: `docs/JOIN-US-SELECTION-WIZARD-ARCHITECTURE.md`.
 
-## Current status
+## Current implementation
 
-| Stage | Technical status | Browser acceptance |
-|---|---|---|
-| Stage 0 - audit | Complete | Not applicable |
-| Stage 1 - Resume Directory | Complete | Owner acceptance recommended |
-| Stage 2 - Employer Verification | Complete after consistency repairs | Pending on licensed test site |
-| Stage 3 - Single Resume Contact Candidate | Implemented and statically verified | Pending on licensed test site |
-| Stage 4 - final audit, documentation, and packaging | Technically complete | Requires owner visual results |
+The Join Us purchase entry is now an accessible three-step wizard:
 
-The three product capabilities are source-complete. The final technical gate
-found and closed Candidate single-Resume viewing and direct CV-download gaps.
-Release acceptance still requires owner validation of Cariera V1/V2/V3 and mail.
+1. One or more work countries from the exact 24-country plugin allowlist.
+2. One to three real `job_listing_category` terms, with search and a hard UI/
+   server maximum of three.
+3. A WooCommerce-supported Candidate residence country and server-rendered
+   package/price/selection summary.
 
-## Stage 2 completion audit
+The wizard retains the selected package, posts to the existing nonce-protected
+`process_join()` path, adds exactly one existing mapped product, and opens the
+existing WooCommerce Checkout. Existing active, pending, on-hold, unresolved-
+order, renewal, Candidate-role, price, product, duration, payment, activation,
+expiration, HPOS, and notification behavior remains in place.
 
-The pre-Stage-3 audit found and repaired four gaps:
+## Data and migration
 
-1. Standard WordPress registration had no server-side validation for fallback
-   Employer fields. Validation and length limits were added, and fields now
-   appear only when the default registration role is Employer.
-2. Employer Verification loaded only the newest 200 accounts. It now uses
-   paginated `WP_User_Query` results (25 per page) with status counts/filters.
-3. `Click2EU_Category_Access::privileged_workflow()` retained a role-only
-   Employer bypass. It now requires an approved Employer.
-4. `Click2EU_Access::guard_post_actions()` allowed every Employer role through.
-   It now bypasses the guard only for approved Employers.
+Schema `3.1.0` adds two `longtext` JSON snapshot columns to the existing
+membership table:
 
-## Stage 3 implementation
+- `category_term_ids`
+- `category_labels`
 
-- Added `Click2EU_Candidate_Contact`.
-- Removes only Cariera's exact `Invite_Candidate::display_invite_candidate`
-  callbacks from `single_resume_meta_end` (V1, priority 100) and
-  `cariera_candidate_detail_actions` (V2/V3, priority 50).
-- Never uses `remove_all_actions()` and preserves unrelated actions.
-- Renders one accessible dialog for approved Employers or Administrators on a
-  published resume owned by a Candidate with effective Active membership.
-- Rejects self-contact and never exposes Candidate email in frontend markup.
-- Revalidates authorization and resume state server-side.
-- Uses nonce, UUID idempotency, five-minute Employer/resume cooldown, and a
-  ten-message-per-hour Employer limit.
-- Sends to the Candidate account email, copies WordPress admin, and sets
-  Reply-To to the Employer account email.
-- Loads new assets only on a singular resume.
+The legacy scalar `category_term_id` and `category_label` remain the primary
+category. Empty/invalid array fields on a legacy row fall back to that scalar;
+there is no destructive backfill and no new table.
 
-## Verification evidence
+Validated WooCommerce order and line-item metadata:
 
-- PHP 8.2 lint: PASS, 0 failures.
-- PHP 8.4 lint: PASS, 0 failures.
-- Stage 3 static suite: PASS, 35/35.
-- Stage 2 mock suite: PASS, 90/90.
-- Stage 1 static suite: PASS, 74/74.
-- Stage 1 mock suite: PASS, 28/28.
-- Total automated assertions: PASS, 230/230.
-- Git whitespace validation: PASS.
-- Real Cariera browser/runtime validation: NOT TESTED locally.
-- Actual SMTP/inbox delivery: NOT TESTED locally.
+- `_click2eu_work_country_codes`, `_click2eu_work_country_labels`
+- `_click2eu_job_category_ids`, `_click2eu_job_category_labels`
+- `_click2eu_candidate_country`, `_click2eu_candidate_country_label`
+- `_click2eu_package_key`
 
-## Runtime blocker and next action
+Legacy package/category/duration/renewal keys are retained. All order writes use
+WooCommerce CRUD and the existing Classic and Store API hooks.
 
-Cariera Core 2.0.2 and Addons 1.1.1 deactivate locally because legitimate
-license activation is absent. Their license checks were not bypassed. Install
-latest `staging` checkpoint on the
-isolated licensed test site and follow
-`docs/STAGE3-VISUAL-TEST-GUIDE.md`. Return each failure with its step, layout,
-screenshot, console error, and sanitized log excerpt.
+## Authorization and lifecycle compatibility
+
+- Active Candidates receive access only to jobs matching at least one selected
+  category.
+- Resume-category authorization uses the union of configured mappings for only
+  those selected job categories.
+- Legacy memberships resolve to one selected category.
+- Renewal requires the identical sorted category set and package.
+- Upgrade quotes, carts, ledger creation, and activation copy/compare the full
+  source set. Historical country snapshots absent from legacy upgrade sources
+  remain empty rather than fabricated.
+- Candidate residence prefills only the current Checkout billing country. No
+  WooCommerce store, tax, shipping, currency, gateway, or country setting changes.
+- Admin membership rows show all categories, work countries, and residence;
+  legacy country fields show `Not recorded (legacy)`.
+
+## Verification
+
+- Join wizard validation/integration suite: PASS 34/34.
+- Existing Stage 1 static/mock: PASS 102/102.
+- Existing Stage 2: PASS 90/90.
+- Existing Stage 3/final authorization: PASS 38/38.
+- Total automated assertions: PASS 264/264.
+- PHP 8.2 lint: PASS.
+- PHP 8.4 lint: PASS.
+- Git whitespace check: PASS.
+- Local database migration execution: NOT TESTED; LocalWP MySQL was not running.
+- Classic/Block browser Checkout, BACS payment, and real activation: NOT TESTED.
+
+## Remaining acceptance
+
+On the isolated test site, run the three-step wizard on desktop/mobile, Classic
+Checkout and Checkout Block where used, new Candidate registration, existing
+Candidate login, Employer rejection, billing-country prefill/tax display,
+pending/manual-payment activation, three-category access, renewal, upgrade,
+admin row, expiration, and reversal checks. Do not deploy production until these
+owner-run results pass.

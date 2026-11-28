@@ -51,9 +51,18 @@ final class Click2EU_Orders {
 		return Click2EU_Config::is_membership_product( $product_id )
 			&& 1 === absint( $item['quantity'] ?? 0 )
 			&& Click2EU_Config::package_for_product( $product_id ) === $package
+			&& self::selection_context_is_valid( $item )
 			&& $term
 			&& ! is_wp_error( $term )
 			&& 'job_listing_category' === $term->taxonomy;
+	}
+
+	private static function selection_context_is_valid( $item ) {
+		$work = Click2EU_Join_Selections::validate_work_countries( $item['click2eu_work_country_codes'] ?? array() );
+		$categories = Click2EU_Join_Selections::validate_categories( $item['click2eu_category_ids'] ?? array( $item['click2eu_category_id'] ?? 0 ) );
+		$country = Click2EU_Join_Selections::validate_candidate_country( $item['click2eu_candidate_country'] ?? '' );
+		$legacy_upgrade = 'upgrade' === sanitize_key( $item['click2eu_renewal_type'] ?? '' ) && absint( $item['click2eu_renewal_of_membership_id'] ?? 0 ) > 0 && empty( $item['click2eu_work_country_codes'] ) && empty( $item['click2eu_candidate_country'] );
+		return ! is_wp_error( $categories ) && ( $legacy_upgrade || ( ! is_wp_error( $work ) && ! is_wp_error( $country ) ) );
 	}
 
 	public function enable_checkout_registration( $enabled ) {
@@ -111,13 +120,13 @@ final class Click2EU_Orders {
 		if ( is_user_logged_in() && Click2EU_Memberships::has_active_membership( get_current_user_id() ) ) {
 			$active = Click2EU_Memberships::get_membership_for_user( get_current_user_id() );
 			$is_upgrade = 'upgrade' === sanitize_key( $cart_item_data['click2eu_renewal_type'] ?? '' );
-			$valid_renewal = $active && ! empty( $active->expires_at ) && absint( $cart_item_data['click2eu_renewal_of_membership_id'] ?? 0 ) === absint( $active->membership_id ) && absint( $active->category_term_id ) === absint( $cart_item_data['click2eu_category_id'] ?? 0 ) && ( absint( $active->product_id ) === absint( $checked_id ) || ( $is_upgrade && Click2EU_Config::package_for_product( $checked_id ) && in_array( Click2EU_Config::package_for_product( $checked_id ), Click2EU_Upgrades::allowed_targets( $active->package_key ), true ) ) );
+			$valid_renewal = $active && ! empty( $active->expires_at ) && absint( $cart_item_data['click2eu_renewal_of_membership_id'] ?? 0 ) === absint( $active->membership_id ) && Click2EU_Join_Selections::category_sets_equal( Click2EU_Join_Selections::membership_category_ids( $active ), $cart_item_data['click2eu_category_ids'] ?? array( $cart_item_data['click2eu_category_id'] ?? 0 ) ) && ( absint( $active->product_id ) === absint( $checked_id ) || ( $is_upgrade && Click2EU_Config::package_for_product( $checked_id ) && in_array( Click2EU_Config::package_for_product( $checked_id ), Click2EU_Upgrades::allowed_targets( $active->package_key ), true ) ) );
 			if ( ! $valid_renewal ) {
-				wc_add_notice( __( 'Mid-term upgrades are unavailable. Renew using the same package and job category.', 'click2eu-membership' ), 'error' );
+				wc_add_notice( __( 'Mid-term upgrades are unavailable. Renew using the same package and job categories.', 'click2eu-membership' ), 'error' );
 				return false;
 			}
 		}
-		if ( empty( $cart_item_data['click2eu_category_id'] ) || empty( $cart_item_data['click2eu_package'] ) ) {
+		if ( empty( $cart_item_data['click2eu_category_id'] ) || empty( $cart_item_data['click2eu_package'] ) || ! self::selection_context_is_valid( $cart_item_data ) ) {
 			wc_add_notice( __( 'Please choose a package and job category from the Join Us page.', 'click2eu-membership' ), 'error' );
 			return false;
 		}
@@ -148,7 +157,7 @@ final class Click2EU_Orders {
 			$package     = sanitize_key( $item['click2eu_package'] ?? '' );
 			$renewal_of  = absint( $item['click2eu_renewal_of_membership_id'] ?? 0 );
 			$term        = $category_id ? get_term( $category_id, 'job_listing_category' ) : null;
-			if ( Click2EU_Config::package_for_product( $item['product_id'] ?? 0 ) !== $package || ! $term || is_wp_error( $term ) ) {
+			if ( Click2EU_Config::package_for_product( $item['product_id'] ?? 0 ) !== $package || ! $term || is_wp_error( $term ) || ! self::selection_context_is_valid( $item ) ) {
 				wc_add_notice( __( 'The membership package or job category is invalid. Please choose it again.', 'click2eu-membership' ), 'error' );
 			}
 			if ( is_user_logged_in() && ! $renewal_of ) {
@@ -163,8 +172,8 @@ final class Click2EU_Orders {
 				$active = Click2EU_Memberships::get_membership_for_user( get_current_user_id() );
 				$is_upgrade = 'upgrade' === sanitize_key( $item['click2eu_renewal_type'] ?? '' );
 				$valid_package = $package === $active->package_key || ( $is_upgrade && in_array( $package, Click2EU_Upgrades::allowed_targets( $active->package_key ), true ) );
-				if ( ! $active || empty( $active->expires_at ) || absint( $item['click2eu_renewal_of_membership_id'] ?? 0 ) !== absint( $active->membership_id ) || ! $valid_package || $category_id !== absint( $active->category_term_id ) ) {
-					wc_add_notice( __( 'Active memberships may renew only the same package and job category.', 'click2eu-membership' ), 'error' );
+				if ( ! $active || empty( $active->expires_at ) || absint( $item['click2eu_renewal_of_membership_id'] ?? 0 ) !== absint( $active->membership_id ) || ! $valid_package || ! Click2EU_Join_Selections::category_sets_equal( Click2EU_Join_Selections::membership_category_ids( $active ), $item['click2eu_category_ids'] ?? array( $category_id ) ) ) {
+					wc_add_notice( __( 'Active memberships may renew only the same package and job categories.', 'click2eu-membership' ), 'error' );
 				}
 			}
 		}
@@ -240,11 +249,17 @@ final class Click2EU_Orders {
 			$duration    = absint( $item->get_meta( '_click2eu_duration_days', true ) );
 			$renewal_of  = absint( $item->get_meta( '_click2eu_renewal_of_membership_id', true ) );
 			$renewal_type = sanitize_key( $item->get_meta( '_click2eu_renewal_type', true ) );
+			$category_ids = array_values( array_map( 'absint', (array) $item->get_meta( '_click2eu_job_category_ids', true ) ) );
 			$term        = $category_id ? get_term( $category_id, 'job_listing_category' ) : null;
-			if ( ! $term || is_wp_error( $term ) || '' === $label ) {
+			$validated_categories = Click2EU_Join_Selections::validate_categories( $category_ids ?: array( $category_id ) );
+			$validated_work = Click2EU_Join_Selections::validate_work_countries( (array) $item->get_meta( '_click2eu_work_country_codes', true ) );
+			$validated_country = Click2EU_Join_Selections::validate_candidate_country( $item->get_meta( '_click2eu_candidate_country', true ) );
+			$legacy_context = ! $item->get_meta( '_click2eu_work_country_codes', true ) && ! $item->get_meta( '_click2eu_candidate_country', true ) && $category_id;
+			if ( ! $term || is_wp_error( $term ) || is_wp_error( $validated_categories ) || ( ! $legacy_context && ( is_wp_error( $validated_work ) || is_wp_error( $validated_country ) ) ) || $category_id !== absint( $validated_categories['ids'][0] ) ) {
 				continue;
 			}
-			$membership_id = Click2EU_Memberships::create_pending( $order, $item, $package, $category_id, $label, $duration, $renewal_of, $renewal_type );
+			$label = $validated_categories['labels'][0];
+			$membership_id = Click2EU_Memberships::create_pending( $order, $item, $package, $category_id, $label, $duration, $renewal_of, $renewal_type, $validated_categories['ids'], $validated_categories['labels'] );
 			if ( $membership_id ) {
 				$order->update_meta_data( '_click2eu_membership_id', $membership_id );
 				$order->save();

@@ -22,6 +22,7 @@ require_once __DIR__ . '/includes/class-click2eu-expiration.php';
 require_once __DIR__ . '/includes/class-click2eu-orders.php';
 require_once __DIR__ . '/includes/class-click2eu-upgrades.php';
 require_once __DIR__ . '/includes/class-click2eu-category-access.php';
+require_once __DIR__ . '/includes/class-click2eu-join-selections.php';
 require_once __DIR__ . '/includes/class-click2eu-settings.php';
 require_once __DIR__ . '/includes/class-click2eu-route-policy.php';
 require_once __DIR__ . '/includes/class-click2eu-notification-templates.php';
@@ -56,14 +57,6 @@ add_action( 'before_woocommerce_init', function () {
 
 final class Click2EU_Membership_Phase_One {
     private const VERSION = '0.9.2';
-
-    /** Phase 1: existing, separately-created WooCommerce simple products. */
-    private const PRODUCTS = array(
-        'basic'   => 11868,
-        'pro'     => 11869,
-        'premium' => 11870,
-        'elite'   => 11871,
-    );
 
     /** Feature copy from the user's reference HTML. Product short descriptions override this. */
     private const DEFAULT_FEATURES = array(
@@ -113,12 +106,11 @@ final class Click2EU_Membership_Phase_One {
         // Checkout Block / Store API: the classic checkout order hooks do not necessarily fire.
         add_action( 'woocommerce_store_api_checkout_update_order_meta', array( $this, 'block_order_meta' ), 10, 1 );
         add_action( 'woocommerce_store_api_checkout_order_processed', array( $this, 'block_order_meta' ), 10, 1 );
+		add_filter( 'woocommerce_checkout_get_value', array( $this, 'prefill_checkout_country' ), 10, 2 );
     }
 
     private function product_map() {
-        /** Developers may override product IDs without editing this file. */
-        $products = apply_filters( 'click2eu_membership_products', self::PRODUCTS );
-        return is_array( $products ) ? $products : self::PRODUCTS;
+		return Click2EU_Config::products();
     }
 
     public function enqueue_styles() {
@@ -134,6 +126,19 @@ final class Click2EU_Membership_Phase_One {
             array( 'click2eu-jakarta-font' ),
             self::VERSION
         );
+		wp_enqueue_script(
+			'click2eu-join-wizard',
+			plugin_dir_url( __FILE__ ) . 'assets/join-wizard.js',
+			array(),
+			self::VERSION,
+			true
+		);
+		wp_localize_script( 'click2eu-join-wizard', 'c2euWizardI18n', array(
+			'workRequired' => __( 'Select at least one work country.', 'click2eu-membership' ),
+			'categoryRequired' => __( 'Select between one and three job categories.', 'click2eu-membership' ),
+			'categoryMaximum' => __( 'You can select up to three job categories.', 'click2eu-membership' ),
+			'countryRequired' => __( 'Select your current country of residence.', 'click2eu-membership' ),
+		) );
     }
 
     private function categories() {
@@ -274,7 +279,7 @@ final class Click2EU_Membership_Phase_One {
 		$html  = '<section class="c2eu-join-context c2eu-join-context--' . esc_attr( $state['type'] ) . '" aria-labelledby="c2eu-join-context-title">';
 		$html .= '<h2 id="c2eu-join-context-title">' . esc_html( $title ) . '</h2><p>' . esc_html( $message ) . '</p><dl>';
 		$html .= '<div><dt>' . esc_html__( 'Purchased Plan', 'click2eu-membership' ) . '</dt><dd>' . esc_html( ucfirst( sanitize_key( $membership->package_key ) ) ) . '</dd></div>';
-		$html .= '<div><dt>' . esc_html__( 'Job Category', 'click2eu-membership' ) . '</dt><dd>' . esc_html( $membership->category_label ) . '</dd></div>';
+		$html .= '<div><dt>' . esc_html__( 'Job Categories', 'click2eu-membership' ) . '</dt><dd>' . esc_html( implode( ', ', Click2EU_Join_Selections::membership_category_labels( $membership ) ) ) . '</dd></div>';
 		$html .= '<div><dt>' . esc_html__( 'Order', 'click2eu-membership' ) . '</dt><dd>' . esc_html( '#' . $order->get_order_number() ) . '</dd></div>';
 		$html .= '<div><dt>' . esc_html__( 'Order Status', 'click2eu-membership' ) . '</dt><dd>' . esc_html( wc_get_order_status_name( $order->get_status() ) ) . '</dd></div>';
 		$html .= '<div><dt>' . esc_html__( 'Membership Status', 'click2eu-membership' ) . '</dt><dd>' . esc_html( ucfirst( sanitize_key( $membership->status ) ) ) . '</dd></div></dl>';
@@ -288,9 +293,9 @@ final class Click2EU_Membership_Phase_One {
             return '<div class="c2eu-notice">' . esc_html( $categories->get_error_message() ) . '</div>';
         }
         $html = '<div class="c2eu-package-grid">';
-        foreach ( self::PRODUCTS as $tier => $default_product_id ) {
-            $map = $this->product_map();
-            $html .= $this->render_card( $tier, isset( $map[ $tier ] ) ? $map[ $tier ] : $default_product_id, $categories, $atts );
+		$map = $this->product_map();
+		foreach ( array_keys( self::DEFAULT_FEATURES ) as $tier ) {
+			$html .= $this->render_card( $tier, absint( $map[ $tier ] ?? 0 ), $categories, $atts );
         }
         return $html . '</div>';
     }
@@ -377,27 +382,29 @@ final class Click2EU_Membership_Phase_One {
 		$renewal_id = isset( $_GET['renew_membership'] ) ? absint( wp_unslash( $_GET['renew_membership'] ) ) : 0;
 		$renewal    = $renewal_id ? Click2EU_Memberships::get_membership( $renewal_id ) : null;
 		$is_renewal = $renewal && is_user_logged_in() && (int) $renewal->candidate_user_id === get_current_user_id() && 'active' === $renewal->status && $tier === $renewal->package_key;
-		$selected_category = $is_renewal ? absint( $renewal->category_term_id ) : 0;
 		$join_state = $this->join_context_state();
 		if ( ! $is_renewal && $join_state && in_array( $join_state['type'], array( 'active', 'on-hold', 'pending' ), true ) ) {
 			$label = 'active' === $join_state['type'] ? __( 'Manage Membership', 'click2eu-membership' ) : __( 'Already Ordered — View My Membership', 'click2eu-membership' );
 			return '<a class="c2eu-join-button c2eu-join-button--management" href="' . esc_url( wc_get_account_endpoint_url( Click2EU_Dashboard::ENDPOINT ) ) . '">' . esc_html( $label ) . '</a>';
 		}
-        $select_id = 'c2eu-category-' . sanitize_html_class( $tier ) . '-' . $this->form_count;
-        $html = '<form class="c2eu-join-form" method="post" action="">';
+		$product = wc_get_product( absint( $map[ $tier ] ) );
+		if ( ! $product ) { return ''; }
+		$dialog_id = 'c2eu-join-wizard-' . sanitize_html_class( $tier ) . '-' . $this->form_count;
+		$selected_categories = $is_renewal ? Click2EU_Join_Selections::membership_category_ids( $renewal ) : array();
+		$source_order = $is_renewal ? wc_get_order( absint( $renewal->order_id ) ) : false;
+		$source_snapshot = Click2EU_Join_Selections::order_snapshot( $source_order );
+		$selected_work = array_values( array_intersect( array_keys( Click2EU_Join_Selections::work_countries() ), (array) ( $source_snapshot['work_country_codes'] ?? array() ) ) );
+		$selected_residence = sanitize_text_field( $source_snapshot['candidate_country'] ?? '' );
+		$candidate_countries = Click2EU_Join_Selections::candidate_countries();
+		$price = wc_price( wc_get_price_to_display( $product ), array( 'currency' => get_woocommerce_currency() ) );
+		$html = '<form class="c2eu-join-form c2eu-join-wizard" method="post" action="">';
         $html .= '<input type="hidden" name="click2eu_join_submit" value="1">';
         $html .= '<input type="hidden" name="click2eu_package" value="' . esc_attr( $tier ) . '">';
+		$html .= '<input type="hidden" name="click2eu_wizard_token" value="' . esc_attr( wp_generate_uuid4() ) . '">';
 		if ( $is_renewal ) {
 			$html .= '<input type="hidden" name="click2eu_renew_membership_id" value="' . esc_attr( $renewal->membership_id ) . '">';
 		}
         $html .= wp_nonce_field( 'click2eu_join_' . $tier, 'click2eu_nonce', true, false );
-        $html .= '<label class="screen-reader-text" for="' . esc_attr( $select_id ) . '">Select your job category</label>';
-        $html .= '<select id="' . esc_attr( $select_id ) . '" name="click2eu_category_id" required aria-required="true">';
-        $html .= '<option value="">Select job category *</option>';
-        foreach ( $categories as $category ) {
-			$html .= '<option value="' . esc_attr( $category->term_id ) . '"' . selected( $selected_category, $category->term_id, false ) . '>' . esc_html( $category->name ) . '</option>';
-        }
-        $html .= '</select>';
 
         $error_code = isset( $_GET['c2eu_error'] ) ? sanitize_key( wp_unslash( $_GET['c2eu_error'] ) ) : '';
         $error_tier = isset( $_GET['c2eu_tier'] ) ? sanitize_key( wp_unslash( $_GET['c2eu_tier'] ) ) : '';
@@ -410,14 +417,42 @@ final class Click2EU_Membership_Phase_One {
                 'woocommerce'      => 'The checkout service is currently unavailable.',
                 'candidate_only'   => 'Candidate memberships require a Candidate account.',
                 'already_active'   => 'Your Candidate membership is already active.',
-				'upgrade_unavailable' => 'Mid-term upgrades are unavailable. Renewal must use the same package and job category.',
+				'invalid_work_countries' => 'Please select at least one valid work country.',
+				'invalid_candidate_country' => 'Please select a valid country of residence.',
+				'duplicate' => 'This wizard submission was already processed.',
+				'upgrade_unavailable' => 'Mid-term upgrades are unavailable. Renewal must use the same package and job categories.',
 				'renewal_unavailable' => 'This membership cannot be renewed yet. Please contact support.',
             );
             if ( isset( $errors[ $error_code ] ) ) {
                 $html .= '<p class="c2eu-form-error" role="alert">' . esc_html( $errors[ $error_code ] ) . '</p>';
             }
         }
-		$html .= '<button type="submit" class="c2eu-join-button">' . esc_html( $is_renewal ? __( 'Renew', 'click2eu-membership' ) : __( 'Join', 'click2eu-membership' ) ) . '</button>';
+		$html .= '<button type="button" class="c2eu-join-button c2eu-wizard-open" data-dialog="' . esc_attr( $dialog_id ) . '">' . esc_html( $is_renewal ? __( 'Renew', 'click2eu-membership' ) : __( 'Join', 'click2eu-membership' ) ) . '</button>';
+		$html .= '<dialog id="' . esc_attr( $dialog_id ) . '" class="c2eu-wizard-dialog" aria-labelledby="' . esc_attr( $dialog_id ) . '-title"><div class="c2eu-wizard-shell">';
+		$html .= '<header><div><span class="c2eu-wizard-brand">Click2EU</span><h2 id="' . esc_attr( $dialog_id ) . '-title">' . esc_html__( 'Build Your Route to Europe', 'click2eu-membership' ) . '</h2></div><button type="button" class="c2eu-wizard-close" aria-label="' . esc_attr__( 'Close selection wizard', 'click2eu-membership' ) . '">&times;</button></header>';
+		$html .= '<div class="c2eu-wizard-progress" aria-live="polite"><span class="is-active">1</span><span>2</span><span>3</span><strong>1 of 3</strong></div><p class="c2eu-wizard-error" role="alert" tabindex="-1" hidden></p>';
+		$html .= '<section class="c2eu-wizard-step is-active" data-step="1"><h3>' . esc_html__( 'Where do you want to work?', 'click2eu-membership' ) . '</h3><p><strong class="c2eu-work-count">' . count( $selected_work ) . '</strong> ' . esc_html__( 'selected', 'click2eu-membership' ) . '</p><div class="c2eu-chip-grid">';
+		foreach ( Click2EU_Join_Selections::work_countries() as $code => $label ) {
+			$html .= '<label class="c2eu-chip"><input type="checkbox" name="click2eu_work_countries[]" value="' . esc_attr( $code ) . '"' . checked( in_array( $code, $selected_work, true ), true, false ) . '><span>' . esc_html( $label ) . '</span></label>';
+		}
+		$html .= '</div><div class="c2eu-wizard-actions"><button type="button" class="c2eu-wizard-next c2eu-join-button">' . esc_html__( 'Continue', 'click2eu-membership' ) . '</button></div></section>';
+		$html .= '<section class="c2eu-wizard-step" data-step="2" hidden><h3>' . esc_html__( 'What type of work do you do?', 'click2eu-membership' ) . '</h3><p><strong class="c2eu-category-count">' . count( $selected_categories ) . '</strong> ' . esc_html__( 'selected (maximum 3)', 'click2eu-membership' ) . '</p>';
+		if ( ! $is_renewal ) {
+			$html .= '<label class="c2eu-category-search-label">' . esc_html__( 'Search categories', 'click2eu-membership' ) . '<input type="search" class="c2eu-category-search" autocomplete="off"></label>';
+		}
+		$html .= '<div class="c2eu-chip-grid c2eu-category-grid">';
+		foreach ( $categories as $category ) {
+			$checked = in_array( absint( $category->term_id ), $selected_categories, true );
+			if ( $is_renewal && ! $checked ) { continue; }
+			$html .= '<label class="c2eu-chip" data-search="' . esc_attr( strtolower( $category->name ) ) . '"><input type="checkbox" name="click2eu_category_ids[]" value="' . esc_attr( $category->term_id ) . '"' . checked( $checked, true, false ) . ( $is_renewal ? ' data-locked="1"' : '' ) . '><span>' . esc_html( $category->name ) . '</span></label>';
+		}
+		$html .= '</div><div class="c2eu-wizard-actions"><button type="button" class="c2eu-wizard-back">' . esc_html__( 'Back', 'click2eu-membership' ) . '</button><button type="button" class="c2eu-wizard-next c2eu-join-button">' . esc_html__( 'Continue', 'click2eu-membership' ) . '</button></div></section>';
+		$html .= '<section class="c2eu-wizard-step" data-step="3" hidden><h3>' . esc_html__( 'Where are you coming from?', 'click2eu-membership' ) . '</h3><p>' . esc_html__( 'The country you live in now.', 'click2eu-membership' ) . '</p><label>' . esc_html__( 'Country of residence', 'click2eu-membership' ) . '<select name="click2eu_candidate_country" required><option value="">' . esc_html__( 'Select your country', 'click2eu-membership' ) . '</option>';
+		foreach ( $candidate_countries as $code => $label ) {
+			$html .= '<option value="' . esc_attr( $code ) . '"' . selected( $selected_residence, $code, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		$html .= '</select></label><dl class="c2eu-wizard-summary"><div><dt>' . esc_html__( 'Package', 'click2eu-membership' ) . '</dt><dd>' . esc_html( ucfirst( $tier ) ) . '</dd></div><div><dt>' . esc_html__( 'Price', 'click2eu-membership' ) . '</dt><dd>' . wp_kses_post( $price ) . '</dd></div><div><dt>' . esc_html__( 'Work countries', 'click2eu-membership' ) . '</dt><dd data-summary="work">—</dd></div><div><dt>' . esc_html__( 'Job categories', 'click2eu-membership' ) . '</dt><dd data-summary="categories">—</dd></div><div><dt>' . esc_html__( 'Your country', 'click2eu-membership' ) . '</dt><dd data-summary="residence">—</dd></div></dl>';
+		$html .= '<div class="c2eu-wizard-actions"><button type="button" class="c2eu-wizard-back">' . esc_html__( 'Back', 'click2eu-membership' ) . '</button><button type="submit" class="c2eu-join-button c2eu-wizard-submit">' . esc_html__( 'Continue to Checkout', 'click2eu-membership' ) . '</button></div></section></div></dialog>';
         $html .= '</form>';
         return $html;
     }
@@ -468,14 +503,14 @@ final class Click2EU_Membership_Phase_One {
             $this->redirect_error( 'woocommerce', $tier );
         }
 
-        $category_id = isset( $_POST['click2eu_category_id'] ) ? absint( wp_unslash( $_POST['click2eu_category_id'] ) ) : 0;
-        if ( ! $category_id || ! taxonomy_exists( 'job_listing_category' ) ) {
-            $this->redirect_error( 'invalid_category', $tier );
-        }
-        $category = get_term( $category_id, 'job_listing_category' );
-        if ( ! $category || is_wp_error( $category ) || 'job_listing_category' !== $category->taxonomy ) {
-            $this->redirect_error( 'invalid_category', $tier );
-        }
+		$work = Click2EU_Join_Selections::validate_work_countries( wp_unslash( $_POST['click2eu_work_countries'] ?? array() ) );
+		if ( is_wp_error( $work ) ) { $this->redirect_error( 'invalid_work_countries', $tier ); }
+		$categories = Click2EU_Join_Selections::validate_categories( wp_unslash( $_POST['click2eu_category_ids'] ?? array() ) );
+		if ( is_wp_error( $categories ) ) { $this->redirect_error( 'invalid_category', $tier ); }
+		$residence = Click2EU_Join_Selections::validate_candidate_country( $_POST['click2eu_candidate_country'] ?? '' );
+		if ( is_wp_error( $residence ) ) { $this->redirect_error( 'invalid_candidate_country', $tier ); }
+		$category_id    = absint( $categories['ids'][0] );
+		$category_label = sanitize_text_field( $categories['labels'][0] );
 
 		$renewal_of = 0;
 		if ( $user_id && Click2EU_Memberships::has_active_membership( $user_id ) ) {
@@ -492,7 +527,7 @@ final class Click2EU_Membership_Phase_One {
 				wp_safe_redirect( wc_get_account_endpoint_url( Click2EU_Dashboard::ENDPOINT ) );
 				exit;
 			}
-			if ( $active->package_key !== $tier || absint( $active->category_term_id ) !== $category_id ) {
+			if ( $active->package_key !== $tier || ! Click2EU_Join_Selections::category_sets_equal( Click2EU_Join_Selections::membership_category_ids( $active ), $categories['ids'] ) ) {
 				$this->redirect_error( 'upgrade_unavailable', $tier );
 			}
 			$renewal_of = absint( $active->membership_id );
@@ -511,16 +546,26 @@ final class Click2EU_Membership_Phase_One {
             $this->redirect_error( 'woocommerce', $tier );
         }
 
-        $new_cart_key = WC()->cart->add_to_cart( $product_id, 1, 0, array(), array(
+		$token = sanitize_key( wp_unslash( $_POST['click2eu_wizard_token'] ?? '' ) );
+		$token_key = 'c2eu_join_' . md5( $token );
+		if ( ! $token || get_transient( $token_key ) ) { $this->redirect_error( 'duplicate', $tier ); }
+		$new_cart_key = WC()->cart->add_to_cart( $product_id, 1, 0, array(), array(
             'click2eu_package'       => $tier,
             'click2eu_category_id'   => $category_id,
-            'click2eu_category_name' => sanitize_text_field( $category->name ),
+			'click2eu_category_name' => $category_label,
+			'click2eu_category_ids'  => $categories['ids'],
+			'click2eu_category_names'=> $categories['labels'],
+			'click2eu_work_country_codes' => $work['codes'],
+			'click2eu_work_country_labels' => $work['labels'],
+			'click2eu_candidate_country' => $residence['code'],
+			'click2eu_candidate_country_label' => $residence['label'],
 			'click2eu_renewal_of_membership_id' => $renewal_of,
 			'click2eu_renewal_type' => $renewal_of ? 'early' : '',
         ) );
         if ( ! $new_cart_key ) {
             $this->redirect_error( 'add_to_cart', $tier );
         }
+		set_transient( $token_key, 1, 10 * MINUTE_IN_SECONDS );
 
         // A candidate package checkout should contain exactly the selected membership item.
         // Only remove other cart items once add_to_cart succeeded, to avoid losing the cart on failure.
@@ -530,6 +575,10 @@ final class Click2EU_Membership_Phase_One {
             }
         }
         WC()->cart->set_quantity( $new_cart_key, 1, false );
+		if ( WC()->customer ) {
+			WC()->customer->set_billing_country( $residence['code'] );
+			WC()->customer->save();
+		}
         WC()->cart->calculate_totals();
         WC()->cart->set_session();
 
@@ -560,18 +609,39 @@ final class Click2EU_Membership_Phase_One {
         return sanitize_text_field( $plain );
     }
 
+	private function validated_cart_snapshot( $cart_item ) {
+		$product_id = absint( $cart_item['product_id'] ?? 0 );
+		$package = sanitize_key( $cart_item['click2eu_package'] ?? '' );
+		$categories = Click2EU_Join_Selections::validate_categories( $cart_item['click2eu_category_ids'] ?? array( $cart_item['click2eu_category_id'] ?? 0 ) );
+		$work = Click2EU_Join_Selections::validate_work_countries( $cart_item['click2eu_work_country_codes'] ?? array() );
+		$residence = Click2EU_Join_Selections::validate_candidate_country( $cart_item['click2eu_candidate_country'] ?? '' );
+		$legacy_upgrade = 'upgrade' === sanitize_key( $cart_item['click2eu_renewal_type'] ?? '' ) && absint( $cart_item['click2eu_renewal_of_membership_id'] ?? 0 ) && empty( $cart_item['click2eu_work_country_codes'] ) && empty( $cart_item['click2eu_candidate_country'] );
+		if ( Click2EU_Config::package_for_product( $product_id ) !== $package || is_wp_error( $categories ) || ( ! $legacy_upgrade && ( is_wp_error( $work ) || is_wp_error( $residence ) ) ) ) { return false; }
+		return array(
+			'package' => $package,
+			'category_ids' => $categories['ids'], 'category_labels' => $categories['labels'],
+			'work_codes' => is_wp_error( $work ) ? array() : $work['codes'], 'work_labels' => is_wp_error( $work ) ? array() : $work['labels'],
+			'candidate_country' => is_wp_error( $residence ) ? '' : $residence['code'], 'candidate_country_label' => is_wp_error( $residence ) ? '' : $residence['label'],
+		);
+	}
+
     public function cart_item_data( $item_data, $cart_item ) {
-        if ( empty( $cart_item['click2eu_category_name'] ) ) {
+		$snapshot = $this->validated_cart_snapshot( $cart_item );
+		if ( ! $snapshot ) {
             return $item_data;
         }
-        $category = sanitize_text_field( $cart_item['click2eu_category_name'] );
+		$category = $snapshot['category_labels'][0];
         $item_data[] = array(
-            'key'     => 'Job Category',
-            'name'    => 'Job Category',
+			'key'     => 'Job Categories',
+			'name'    => 'Job Categories',
             'raw_key' => 'click2eu_job_category',
-            'value'   => $category,
-            'display' => $category,
+			'value'   => implode( ', ', $snapshot['category_labels'] ),
+			'display' => implode( ', ', $snapshot['category_labels'] ),
         );
+		foreach ( array( 'Work Countries' => $snapshot['work_labels'], 'Country of Residence' => $snapshot['candidate_country_label'] ) as $label => $raw ) {
+			$value = is_array( $raw ) ? implode( ', ', $raw ) : $raw;
+			if ( $value ) { $item_data[] = array( 'key' => $label, 'name' => $label, 'value' => $value, 'display' => $value ); }
+		}
         $details = $this->readable_description( $cart_item['product_id'] ?? 0 );
         if ( $details ) {
             $item_data[] = array(
@@ -586,11 +656,20 @@ final class Click2EU_Membership_Phase_One {
     }
 
     private function add_metadata_to_item( $item, $cart_item ) {
-        if ( empty( $cart_item['click2eu_category_name'] ) || ! method_exists( $item, 'update_meta_data' ) ) {
+		$snapshot = $this->validated_cart_snapshot( $cart_item );
+		if ( ! $snapshot || ! method_exists( $item, 'update_meta_data' ) ) {
             return;
         }
-        $item->update_meta_data( 'Job Category', sanitize_text_field( $cart_item['click2eu_category_name'] ) );
-        $item->update_meta_data( '_click2eu_category_id', absint( $cart_item['click2eu_category_id'] ?? 0 ) );
+		$item->update_meta_data( 'Job Category', $snapshot['category_labels'][0] );
+		$item->update_meta_data( 'Job Categories', implode( ', ', $snapshot['category_labels'] ) );
+		$item->update_meta_data( '_click2eu_category_id', $snapshot['category_ids'][0] );
+		$item->update_meta_data( '_click2eu_job_category_ids', $snapshot['category_ids'] );
+		$item->update_meta_data( '_click2eu_job_category_labels', $snapshot['category_labels'] );
+		$item->update_meta_data( '_click2eu_work_country_codes', $snapshot['work_codes'] );
+		$item->update_meta_data( '_click2eu_work_country_labels', $snapshot['work_labels'] );
+		$item->update_meta_data( '_click2eu_candidate_country', $snapshot['candidate_country'] );
+		$item->update_meta_data( '_click2eu_candidate_country_label', $snapshot['candidate_country_label'] );
+		$item->update_meta_data( '_click2eu_package_key', $snapshot['package'] );
         $item->update_meta_data( '_click2eu_package', sanitize_key( $cart_item['click2eu_package'] ?? '' ) );
         $item->update_meta_data( '_click2eu_duration_days', Click2EU_Config::duration_for_package( $cart_item['click2eu_package'] ?? '' ) );
 		$item->update_meta_data( '_click2eu_renewal_of_membership_id', absint( $cart_item['click2eu_renewal_of_membership_id'] ?? 0 ) );
@@ -613,16 +692,24 @@ final class Click2EU_Membership_Phase_One {
         $cart_items = WC()->cart->get_cart();
         $map        = $this->product_map();
         foreach ( $cart_items as $cart_item ) {
-            if ( empty( $cart_item['click2eu_category_name'] ) ) {
+			$snapshot = $this->validated_cart_snapshot( $cart_item );
+			if ( ! $snapshot ) {
                 continue;
             }
             $product_id = absint( $cart_item['product_id'] ?? 0 );
             if ( ! in_array( $product_id, array_map( 'absint', array_values( $map ) ), true ) ) {
                 continue;
             }
-            $order->update_meta_data( '_click2eu_package', sanitize_key( $cart_item['click2eu_package'] ?? '' ) );
-            $order->update_meta_data( '_click2eu_category_id', absint( $cart_item['click2eu_category_id'] ?? 0 ) );
-            $order->update_meta_data( '_click2eu_category_name', sanitize_text_field( $cart_item['click2eu_category_name'] ) );
+			$order->update_meta_data( '_click2eu_package', $snapshot['package'] );
+			$order->update_meta_data( '_click2eu_category_id', $snapshot['category_ids'][0] );
+			$order->update_meta_data( '_click2eu_category_name', $snapshot['category_labels'][0] );
+			$order->update_meta_data( '_click2eu_job_category_ids', $snapshot['category_ids'] );
+			$order->update_meta_data( '_click2eu_job_category_labels', $snapshot['category_labels'] );
+			$order->update_meta_data( '_click2eu_work_country_codes', $snapshot['work_codes'] );
+			$order->update_meta_data( '_click2eu_work_country_labels', $snapshot['work_labels'] );
+			$order->update_meta_data( '_click2eu_candidate_country', $snapshot['candidate_country'] );
+			$order->update_meta_data( '_click2eu_candidate_country_label', $snapshot['candidate_country_label'] );
+			$order->update_meta_data( '_click2eu_package_key', $snapshot['package'] );
             $order->update_meta_data( '_click2eu_duration_days', Click2EU_Config::duration_for_package( $cart_item['click2eu_package'] ?? '' ) );
 			$order->update_meta_data( '_click2eu_renewal_of_membership_id', absint( $cart_item['click2eu_renewal_of_membership_id'] ?? 0 ) );
 			$order->update_meta_data( '_click2eu_renewal_type', sanitize_key( $cart_item['click2eu_renewal_type'] ?? '' ) );
@@ -647,6 +734,17 @@ final class Click2EU_Membership_Phase_One {
         $this->add_metadata_to_order( $order );
         $order->save(); // Block hooks can run when the order already exists.
     }
+
+	public function prefill_checkout_country( $value, $input ) {
+		if ( 'billing_country' !== $input || ! function_exists( 'WC' ) || ! WC()->cart ) { return $value; }
+		foreach ( WC()->cart->get_cart() as $item ) {
+			if ( Click2EU_Config::is_membership_product( $item['product_id'] ?? 0 ) && ! empty( $item['click2eu_candidate_country'] ) ) {
+				$country = Click2EU_Join_Selections::validate_candidate_country( $item['click2eu_candidate_country'] );
+				return is_wp_error( $country ) ? $value : $country['code'];
+			}
+		}
+		return $value;
+	}
 }
 
 add_action( 'plugins_loaded', array( 'Click2EU_Memberships', 'maybe_install' ), 20 );

@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Click2EU_Config {
 	const VERSION           = '0.9.2';
-	const DB_VERSION        = '3.0.0';
+	const DB_VERSION        = '3.1.0';
 	const NOTIFICATION_DB_VERSION = '1.1.0';
 	const JOIN_PAGE_OPTION  = 'click2eu_join_page_id';
 	const DB_VERSION_OPTION = 'click2eu_membership_db_version';

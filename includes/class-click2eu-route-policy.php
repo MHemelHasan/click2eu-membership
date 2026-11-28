@@ -173,7 +173,7 @@ final class Click2EU_Route_Policy {
 		}
 		if ( is_tax( 'job_listing_category' ) ) {
 			$term = get_queried_object();
-			return $term && absint( $term->term_id ) === absint( $membership->category_term_id )
+			return $term && in_array( absint( $term->term_id ), Click2EU_Join_Selections::membership_category_ids( $membership ), true )
 				? true
 				: new WP_Error( 'click2eu_job_category_denied', __( 'This job category is outside your membership entitlement.', 'click2eu-membership' ), array( 'status' => 403 ) );
 		}

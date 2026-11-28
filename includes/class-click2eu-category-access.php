@@ -25,22 +25,30 @@ final class Click2EU_Category_Access {
 		if ( ! $membership || 'active' !== $membership->status || ! Click2EU_Expiration::is_effectively_active( $membership ) ) {
 			return new WP_Error( 'click2eu_membership_required', __( 'Your membership is not active.', 'click2eu-membership' ), array( 'status' => 403 ) );
 		}
-		$category_id = absint( $membership->category_term_id );
-		$term = $category_id && taxonomy_exists( self::JOB_TAXONOMY ) ? get_term( $category_id, self::JOB_TAXONOMY ) : null;
-		if ( ! $term || is_wp_error( $term ) ) {
+		$category_ids = Click2EU_Join_Selections::membership_category_ids( $membership );
+		$valid_ids = array_values( array_filter( $category_ids, static function ( $category_id ) {
+			$term = taxonomy_exists( self::JOB_TAXONOMY ) ? get_term( $category_id, self::JOB_TAXONOMY ) : null;
+			return $term && ! is_wp_error( $term );
+		} ) );
+		if ( ! $valid_ids || count( $valid_ids ) !== count( $category_ids ) ) {
 			return new WP_Error( 'click2eu_membership_category_missing', __( 'Your membership category is unavailable. Please contact support.', 'click2eu-membership' ), array( 'status' => 403 ) );
 		}
 		return $membership;
 	}
 
-	public static function entitled_category_id( $user_id ) {
+	public static function entitled_category_ids( $user_id ) {
 		$membership = self::effective_membership( $user_id );
-		return is_wp_error( $membership ) ? $membership : absint( $membership->category_term_id );
+		return is_wp_error( $membership ) ? $membership : Click2EU_Join_Selections::membership_category_ids( $membership );
+	}
+
+	public static function entitled_category_id( $user_id ) {
+		$ids = self::entitled_category_ids( $user_id );
+		return is_wp_error( $ids ) ? $ids : absint( reset( $ids ) );
 	}
 
 	public static function authorize_job( $user_id, $job_id ) {
-		$category_id = self::entitled_category_id( $user_id );
-		if ( is_wp_error( $category_id ) ) { return $category_id; }
+		$category_ids = self::entitled_category_ids( $user_id );
+		if ( is_wp_error( $category_ids ) ) { return $category_ids; }
 		$job = get_post( absint( $job_id ) );
 		if ( ! $job || 'job_listing' !== $job->post_type || 'publish' !== $job->post_status ) {
 			return new WP_Error( 'click2eu_invalid_job', __( 'This job is unavailable.', 'click2eu-membership' ), array( 'status' => 403 ) );
@@ -49,9 +57,9 @@ final class Click2EU_Category_Access {
 		if ( is_wp_error( $job_categories ) || empty( $job_categories ) ) {
 			return new WP_Error( 'click2eu_job_category_missing', __( 'This job has no authorized category and cannot accept this application.', 'click2eu-membership' ), array( 'status' => 403 ) );
 		}
-		return in_array( $category_id, array_map( 'absint', $job_categories ), true )
+		return array_intersect( $category_ids, array_map( 'absint', $job_categories ) )
 			? true
-			: new WP_Error( 'click2eu_job_category_denied', __( 'This job is outside your selected membership category.', 'click2eu-membership' ), array( 'status' => 403 ) );
+			: new WP_Error( 'click2eu_job_category_denied', __( 'This job is outside your selected membership categories.', 'click2eu-membership' ), array( 'status' => 403 ) );
 	}
 
 	public static function resume_category_map() {
@@ -67,13 +75,17 @@ final class Click2EU_Category_Access {
 	}
 
 	public static function authorized_resume_category_ids( $user_id ) {
-		$job_category_id = self::entitled_category_id( $user_id );
-		if ( is_wp_error( $job_category_id ) ) { return $job_category_id; }
+		$job_category_ids = self::entitled_category_ids( $user_id );
+		if ( is_wp_error( $job_category_ids ) ) { return $job_category_ids; }
 		if ( ! taxonomy_exists( self::RESUME_TAXONOMY ) ) {
 			return new WP_Error( 'click2eu_resume_integration_unavailable', __( 'Resume category authorization is unavailable. Please contact support.', 'click2eu-membership' ), array( 'status' => 403 ) );
 		}
 		$map = self::resume_category_map();
-		$ids = $map[ $job_category_id ] ?? array();
+		$ids = array();
+		foreach ( $job_category_ids as $job_category_id ) {
+			$ids = array_merge( $ids, $map[ $job_category_id ] ?? array() );
+		}
+		$ids = array_values( array_unique( array_map( 'absint', $ids ) ) );
 		$ids = array_values( array_filter( $ids, static function ( $id ) {
 			$term = get_term( $id, self::RESUME_TAXONOMY );
 			return $term && ! is_wp_error( $term );

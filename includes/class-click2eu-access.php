@@ -231,13 +231,13 @@ final class Click2EU_Access {
 	}
 
 	private function apply_job_category_query( $query ) {
-		$category_id = Click2EU_Category_Access::entitled_category_id( get_current_user_id() );
-		if ( is_wp_error( $category_id ) ) {
+		$category_ids = Click2EU_Category_Access::entitled_category_ids( get_current_user_id() );
+		if ( is_wp_error( $category_ids ) ) {
 			$query->set( 'post__in', array( 0 ) );
 			return;
 		}
 		$tax_query = (array) $query->get( 'tax_query' );
-		$tax_query[] = array( 'taxonomy' => Click2EU_Category_Access::JOB_TAXONOMY, 'field' => 'term_id', 'terms' => array( absint( $category_id ) ), 'include_children' => false );
+		$tax_query[] = array( 'taxonomy' => Click2EU_Category_Access::JOB_TAXONOMY, 'field' => 'term_id', 'terms' => array_map( 'absint', $category_ids ), 'include_children' => false );
 		$query->set( 'tax_query', $tax_query );
 	}
 
@@ -249,13 +249,13 @@ final class Click2EU_Access {
 			$query_args['post__in'] = array( 0 );
 			return $query_args;
 		}
-		$category_id = Click2EU_Category_Access::entitled_category_id( get_current_user_id() );
-		if ( is_wp_error( $category_id ) ) {
+		$category_ids = Click2EU_Category_Access::entitled_category_ids( get_current_user_id() );
+		if ( is_wp_error( $category_ids ) ) {
 			$query_args['post__in'] = array( 0 );
 			return $query_args;
 		}
 		$query_args['tax_query'] = isset( $query_args['tax_query'] ) ? (array) $query_args['tax_query'] : array();
-		$query_args['tax_query'][] = array( 'taxonomy' => Click2EU_Category_Access::JOB_TAXONOMY, 'field' => 'term_id', 'terms' => array( absint( $category_id ) ), 'include_children' => false );
+		$query_args['tax_query'][] = array( 'taxonomy' => Click2EU_Category_Access::JOB_TAXONOMY, 'field' => 'term_id', 'terms' => array_map( 'absint', $category_ids ), 'include_children' => false );
 		return $query_args;
 	}
 

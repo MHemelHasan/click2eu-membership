@@ -1,38 +1,39 @@
-# Agent Handoff - Stage 3 Candidate Contact
+# Agent Handoff - Join Us Selection Wizard
 
-## Repository state
+## Current checkpoint
 
 - Repository: `MHemelHasan/click2eu-membership`
-- Branch: `staging`; do not use stale `develop` for this work.
-- Plugin version: `0.9.2`
-- Baseline: `c74c3727464616021f7e41a7e874c36dafa03680`
-- Stage 3 implementation commit: `ee7185953f4baf3374f7c62129f75d8d8bc174e9`
-- Do not edit Cariera, WP Job Manager, WordPress core, themes, or production.
+- Branch: `staging`
+- Baseline: `ac08e9cb8822bc0e669262eb98dfe186b24744ab`
+- Plugin version: `0.9.2`; membership schema `3.1.0`.
+- Never use stale `develop`, modify `master`, or edit themes/vendor/core.
 
-## Completed
+## Implementation map
 
-Stage 2 was audited before Stage 3. Missing standard-registration validation,
-admin pagination, and two role-only Employer authorization paths were fixed.
+- Wizard rendering/submission/order snapshots: `click2eu-membership.php`
+- Central selection validation: `includes/class-click2eu-join-selections.php`
+- Ledger migration/fallback: `includes/class-click2eu-memberships.php`
+- Checkout/order validation: `includes/class-click2eu-orders.php`
+- Multi-category authorization: `includes/class-click2eu-category-access.php`,
+  `includes/class-click2eu-access.php`, `includes/class-click2eu-route-policy.php`
+- Renewal/upgrade preservation: `click2eu-membership.php`,
+  `includes/class-click2eu-upgrades.php`, `includes/class-click2eu-memberships.php`
+- Admin display: `includes/class-click2eu-admin.php`
+- Candidate/status/notification display: dashboard, status, notification templates
+- UI: `assets/join-wizard.js`, `assets/membership.css`
+- Tests: `scratch/test-join-wizard.php` plus all existing suites
 
-Stage 3 is implemented in `includes/class-click2eu-candidate-contact.php`, with
-`assets/candidate-contact.js` and `assets/candidate-contact.css`. It removes
-only Cariera's exact Invite Candidate callback, adds an approved-Employer/Admin
-Contact Candidate dialog, keeps Candidate email server-side, and applies nonce,
-authorization, idempotency, cooldown, and hourly-limit checks.
+The legacy scalar category remains primary. Always use
+`Click2EU_Join_Selections::membership_category_ids()` when evaluating the full
+entitlement, and `category_sets_equal()` for renewal/upgrade comparisons.
 
-## Test state
+## Test state and next action
 
-- Automated checks: PASS, 230/230 assertions.
-- PHP 8.2 and 8.4 lint: PASS.
-- Licensed Cariera browser tests: NOT TESTED/BLOCKED locally.
-- SMTP and inbox delivery: NOT TESTED.
+Automated tests pass 264/264 and PHP 8.2/8.4 lint passes. LocalWP MySQL was
+offline, so `dbDelta()` was source-verified but not executed locally. Browser,
+Checkout Block, payment, mail, and live tax effects were not asserted.
 
-Use `docs/STAGE3-VISUAL-TEST-GUIDE.md`. Do not call Stage 3 release-accepted
-until V1/V2/V3, denied states, duplicate, rate-limit, and email tests are
-owner-confirmed.
-
-## Next action
-
-Collect the owner's checklist. Repair failures on `staging`; otherwise begin
-the final security/regression checkpoint. Do not merge to `master` without
-explicit authorization.
+Next: install the eventual `staging` checkpoint on the isolated test site, allow
+schema migration to `3.1.0`, verify both new three-category and legacy one-
+category memberships, then run the plan's UI/Checkout/Admin acceptance matrix.
+Do not merge or deploy until the owner confirms those results.
