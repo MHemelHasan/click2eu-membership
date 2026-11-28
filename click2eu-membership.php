@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Click2EU Membership
  * Description: Candidate membership packages, manual-payment activation, access control and WooCommerce integration for Click2EU.
- * Version: 0.9.2
+ * Version: 0.9.3
  * Requires Plugins: woocommerce
  * Requires PHP: 7.4
  * Author: HemelHasan
