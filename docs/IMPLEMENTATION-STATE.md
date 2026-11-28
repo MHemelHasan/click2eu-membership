@@ -1,5 +1,19 @@
 # Click2EU Membership - Implementation State
 
+## Premium Join Wizard V2.0 (2026-11-29)
+
+The functional wizard now uses a compact 800px presentation, shared selection
+cards and controls, bottom progress dots, a persistent footer, compact search
+with clear/empty states, and one unified review panel. Summary chips use safe
+DOM text rendering and package duration comes from `Click2EU_Config`; existing
+request and persistence contracts are unchanged.
+
+The isolated real-markup browser harness passes 12 responsive viewports. At the
+four required desktop sizes, Step 2 is 800px wide and 618.69px high, with a
+454px content clientHeight and matching 454px scrollHeight. The installed
+LocalWP site was offline, so actual WordPress/theme and Checkout acceptance
+remain owner-required and are not marked complete.
+
 ## Repository
 
 - Branch: `staging` only; `master` was not modified or merged.

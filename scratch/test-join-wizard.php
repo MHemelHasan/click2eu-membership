@@ -68,6 +68,7 @@ $access = file_get_contents( $root . '/includes/class-click2eu-category-access.p
 $admin = file_get_contents( $root . '/includes/class-click2eu-admin.php' );
 $upgrades = file_get_contents( $root . '/includes/class-click2eu-upgrades.php' );
 $js = file_get_contents( $root . '/assets/join-wizard.js' );
+$css = file_get_contents( $root . '/assets/membership.css' );
 wizard_check( false !== strpos( $bootstrap, 'click2eu_work_countries[]' ) && false !== strpos( $bootstrap, 'click2eu_category_ids[]' ), 'Wizard submits work and category arrays' );
 wizard_check( false !== strpos( $bootstrap, '! isset( $map[ $tier ] )' ), 'Tampered package key is rejected server-side' );
 wizard_check( false !== strpos( $bootstrap, 'WC()->cart->remove_cart_item' ) && false !== strpos( $bootstrap, 'set_quantity( $new_cart_key, 1' ), 'Cart is reduced to exactly one membership product' );
@@ -81,6 +82,14 @@ wizard_check( false !== strpos( $orders, 'handle_status_change' ) && false !== s
 wizard_check( false !== strpos( $admin, '_click2eu_work_country_labels' ) && false !== strpos( $admin, '_click2eu_candidate_country_label' ), 'Admin membership row displays selection snapshot' );
 wizard_check( false !== strpos( $js, 'submit.disabled = true' ), 'Client prevents duplicate submit clicks' );
 wizard_check( false !== strpos( $bootstrap, 'get_price_to_display( $product )' ), 'Wizard price is derived from WooCommerce product' );
+wizard_check( false !== strpos( $bootstrap, 'c2eu-wizard-button--primary' ) && false === strpos( $bootstrap, 'c2eu-wizard-next c2eu-join-button' ), 'Wizard navigation is isolated from pricing-card buttons' );
+wizard_check( false !== strpos( $bootstrap, 'c2eu-wizard-progress__dot is-current' ) && false !== strpos( $js, "is-completed" ), 'Progress distinguishes current, completed and upcoming states' );
+wizard_check( false !== strpos( $bootstrap, 'data-edit-step="1"' ) && false !== strpos( $bootstrap, 'data-edit-step="2"' ), 'Summary provides destination and category edit controls' );
+wizard_check( false !== strpos( $js, 'document.createElement') && false !== strpos( $js, 'chip.textContent = value' ) && false === strpos( $js, 'innerHTML' ), 'Summary chips use safe DOM text rendering' );
+wizard_check( false !== strpos( $js, 'c2eu-category-empty' ) && false !== strpos( $js, 'searchClear' ), 'Category search includes clear and empty-result behavior' );
+wizard_check( false !== strpos( $css, 'width:min(800px,calc(100vw - 32px))' ) && false !== strpos( $css, 'grid-template-columns:repeat(4,minmax(0,1fr))' ), 'Desktop modal and four-column grid use the approved dimensions' );
+wizard_check( false !== strpos( $css, '@media (prefers-reduced-motion:reduce)' ), 'Reduced-motion presentation is supported' );
+wizard_check( false !== strpos( $bootstrap, 'Click2EU_Config::duration_for_package( $tier )' ), 'Summary duration comes from trusted package configuration' );
 
 echo "PASS: $pass\nFAIL: $fail\nTOTAL: " . ( $pass + $fail ) . "\n";
 exit( $fail ? 1 : 0 );

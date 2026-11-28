@@ -272,3 +272,18 @@ Source checkpoint: `ee7185953f4baf3374f7c62129f75d8d8bc174e9`.
   230/230; total PASS 264/264. PHP 8.2/8.4 lint and diff checks pass.
 - Local DB migration and real browser/Checkout/payment acceptance: NOT TESTED;
   LocalWP MySQL was offline and owner staging acceptance remains required.
+
+## 2026-11-29 (Asia/Dhaka) - Premium Join Wizard V2.0
+
+- Confirmed clean synchronized `staging` at `a2e29517` before implementation.
+- Rebuilt only the wizard presentation: 800px dialog, scoped tokens, compact
+  four-column options, shared 38/44px controls, persistent footer/progress,
+  category search/empty states, and unified checkout review.
+- Preserved all fields, nonce, product mapping, validation, order metadata,
+  ledger, authorization, renewal/upgrade, HPOS, activation and notification
+  contracts; no schema or database change was introduced.
+- Added safe DOM-rendered summary chips and server-configured duration display.
+- Expanded wizard tests to 42/42 and added a 12-viewport browser measurement
+  harness with six inspected desktop/mobile screenshots.
+- PHP 8.2/8.4 lint and existing 192 Stage assertions pass. Actual LocalWP,
+  Cariera and WooCommerce E2E remain blocked because the local site is offline.

@@ -1,5 +1,20 @@
 # Join Us Selection Wizard - Architecture Note
 
+## Premium presentation layer (V2.0)
+
+The wizard keeps the existing server contract and wraps its three steps in a
+stable 800px dialog. A compact header and a single shared footer sit outside the
+only scrollable region (`.c2eu-wizard-body`), so navigation and dialog controls
+remain available on short viewports. The footer owns the shared Back, Continue,
+Checkout, and non-interactive progress components.
+
+All tokens are scoped to `.c2eu-wizard-dialog`. Work countries and taxonomy
+categories share one selectable-chip component; wizard buttons do not reuse the
+pricing-card `.c2eu-join-button` class. The review step builds summary chips
+with DOM creation and `textContent`, while price and duration remain trusted
+server-rendered values. No field, nonce, endpoint, order metadata, ledger
+schema, or authorization rule changes in V2.0.
+
 ## Entry and submission
 
 The existing package cards, shortcodes, product mapping, pricing, and Join-state

@@ -1,5 +1,26 @@
 # Click2EU Membership 0.6.0 Test Report
 
+## Premium Join Wizard V2.0 - 2026-11-29
+
+| Check | Result |
+|---|---:|
+| Wizard validation/integration | PASS 42/42 |
+| Existing Stage 1 static/mock + Stage 2 + Stage 3 static | PASS 192/192 |
+| PHP 8.2 / PHP 8.4 lint (all PHP files) | PASS |
+| JavaScript syntax / Git whitespace | PASS |
+| Isolated responsive browser harness | PASS 12/12 |
+| Actual installed WordPress/Cariera browser E2E | BLOCKED - LocalWP offline |
+
+The harness covered 1920x1080, 1440x900, 1366x768, 1280x720, 1024x768,
+768x1024, 430x932, 390x844, 375x812, 360x800, 320x568, and 844x390. Step 2
+at each required desktop viewport measured 800x618.69px; its content region was
+454px clientHeight and 454px scrollHeight, with no horizontal overflow and the
+footer inside the viewport. Short mobile and landscape viewports intentionally
+scroll only the content region.
+
+This harness is presentation evidence, not WooCommerce, Cariera, payment, or
+database runtime acceptance.
+
 ## v0.7.4 final UI/authentication polish (2026-11-10)
 
 | Check | Method | Result |

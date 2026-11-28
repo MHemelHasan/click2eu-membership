@@ -1,5 +1,17 @@
 # Agent Handoff - Join Us Selection Wizard
 
+## 2026-11-29 - Premium Join Wizard V2.0
+
+- Presentation-only redesign is implemented on `staging`; backend contracts and
+  schema remain unchanged.
+- Browser evidence under `scratch/visual-evidence/` uses the production CSS/JS
+  and representative real markup/data in an isolated harness.
+- Responsive harness: PASS 12/12; wizard suite: PASS 42/42; existing Stage
+  suites: PASS 192/192; PHP 8.2/8.4 lint: PASS.
+- Still required: owner acceptance on the installed test site, actual Cariera
+  inheritance review, Classic/Block Checkout, payment, renewal, and locked
+  category runtime checks. LocalWP HTTP/MySQL were offline during this work.
+
 ## Current checkpoint
 
 - Repository: `MHemelHasan/click2eu-membership`
